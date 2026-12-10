@@ -1,0 +1,37 @@
+# Python environments and caches
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+*.egg-info/
+
+# Frontend dependencies and build output
+node_modules/
+frontend/dist/
+frontend/dist-ssr/
+*.tsbuildinfo
+
+# Local library, imported photos, generated test images and models
+lumos-data/
+test_photos/
+models/
+*.db
+*.sqlite*
+
+# Local settings and credentials
+.env
+.env.*
+!.env.example
+*.local
+.agents/
+.codex/
+
+# Editor, OS and log files
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+*.log
