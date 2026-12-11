@@ -3,6 +3,7 @@ import { HashRouter, NavLink, Route, Routes, useNavigate, useParams } from 'reac
 import { QueryClient, QueryClientProvider, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { ArrowLeft, ArrowRight, Check, ChevronLeft, ChevronRight, FolderPlus, Heart, Home, ImagePlus, Images, LayoutGrid, Plus, RotateCcw, Search, Settings2, Sparkles, Trash2, Upload, X, ZoomIn, ZoomOut, Download, Maximize, SlidersHorizontal, CalendarDays } from 'lucide-react'
 import LegacyApp from './LegacyApp'
+import { apiFetch, mediaUrl } from './lib/api'
 import './gallery.css'
 
 type Photo = { id:number; filename:string; size:number; width:number | null; height:number | null; capturedAt:string | null; modifiedAt:number; category:string; sharpness:number; sha256:string | null; favourite:boolean; trashed:boolean; thumbUrl:string; imageUrl:string; downloadUrl:string }
@@ -11,8 +12,7 @@ type Modal = { kind:'album'; album?:Album } | { kind:'add'; ids:number[] } | { k
 
 const client = new QueryClient()
 async function api<T>(path:string, init?:RequestInit):Promise<T> {
-  await fetch('/api/v1/bootstrap')
-  const response = await fetch(`/api/v1${path}`, init)
+  const response = await apiFetch(`/api/v1${path}`, init)
   const data = await response.json().catch(()=>({}))
   if (!response.ok) throw new Error(data.message || data.detail || 'Something went wrong')
   return data as T
@@ -31,7 +31,18 @@ const bytes = (n:number) => n >= 1048576 ? `${(n / 1048576).toFixed(1)} MB` : `$
 
 function AppShell() {
   const qc = useQueryClient(), navigate = useNavigate()
-  const photosQuery = useQuery({queryKey:['gallery'],queryFn:()=>api<Photo[]>('/gallery/photos')})
+  const photosQuery = useQuery({
+    queryKey:['gallery'],
+    queryFn:async ()=>{
+      const items = await api<Photo[]>('/gallery/photos')
+      return items.map((p)=>({
+        ...p,
+        thumbUrl: mediaUrl(p.thumbUrl),
+        imageUrl: mediaUrl(p.imageUrl),
+        downloadUrl: mediaUrl(p.downloadUrl),
+      }))
+    },
+  })
   const albumsQuery = useQuery({queryKey:['albums'],queryFn:()=>api<Album[]>('/gallery/collections')})
   const photos = useMemo(()=>photosQuery.data || [],[photosQuery.data])
   const albums = useMemo(()=>albumsQuery.data || [],[albumsQuery.data])

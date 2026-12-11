@@ -5,12 +5,12 @@ import {
   Aperture, Archive, FolderPlus, Image, LayoutGrid, Search, Settings,
   Sparkles, Undo2, AlertTriangle, X, Sun, Moon, Home as HomeIcon, ArrowUpRight, Images
 } from 'lucide-react'
+import { apiFetch, mediaUrl } from './lib/api'
 import './App.css'
 
 const queryClient = new QueryClient()
 const api = async (path: string, init?: RequestInit) => {
-  await fetch('/api/v1/bootstrap').catch(() => undefined)
-  const response = await fetch(path, { ...init, headers: { 'Content-Type': 'application/json', ...init?.headers } })
+  const response = await apiFetch(path, { ...init, headers: { 'Content-Type': 'application/json', ...init?.headers } })
   const data = await response.json().catch(() => ({}))
   if (!response.ok) throw new Error(data.message || 'Request failed')
   return data
@@ -78,7 +78,7 @@ function Home() {
   const greeting = hour < 12 ? 'Good morning' : hour < 17 ? 'Good afternoon' : 'Good evening'
   return <section className="home-page">
     <div className="home-top"><span>YOUR PERSONAL LIGHT TABLE</span><Link to="/settings">Library settings <ArrowUpRight size={15}/></Link></div>
-    <div className="hero" style={items[0] ? {backgroundImage:`linear-gradient(90deg, rgba(11,11,13,.94) 0%, rgba(11,11,13,.64) 48%, rgba(11,11,13,.08) 100%), linear-gradient(0deg, #0b0b0d, transparent 48%), url(${items[0].thumbUrl})`} : undefined}>
+    <div className="hero" style={items[0] ? {backgroundImage:`linear-gradient(90deg, rgba(11,11,13,.94) 0%, rgba(11,11,13,.64) 48%, rgba(11,11,13,.08) 100%), linear-gradient(0deg, #0b0b0d, transparent 48%), url(${mediaUrl(items[0].thumbUrl)})`} : undefined}>
       <div className="hero-content"><p className="hero-kicker"><Sparkles size={15}/> {greeting}</p><h1>Your world,<br/><em>in pictures.</em></h1><p className="hero-copy">A quieter place for your photographs, and all the stories they hold.</p>
         <form className="hero-search" onSubmit={e=>{e.preventDefault(); if(search.trim()) navigate(`/search?q=${encodeURIComponent(search.trim())}`)}}><Search size={19}/><input aria-label="Search photos" value={search} onChange={e=>setSearch(e.target.value)} placeholder="Search your photographs..."/><button type="submit" aria-label="Search"><ArrowUpRight size={18}/></button></form>
         <p className="hero-count"><Images size={15}/> {photos.isLoading ? 'Loading your library' : `${items.length} ${items.length === 1 ? 'photograph' : 'photographs'} in your library`}</p>
@@ -86,9 +86,9 @@ function Home() {
     </div>
     {photos.isError ? <ErrorState error={photos.error as Error}/> : <>
       <div className="section-heading"><div><p className="eyebrow">A LITTLE LOOK BACK</p><h2>Recent photographs<span className="heading-dot">.</span></h2></div><Link to="/library">View all <ArrowUpRight size={15}/></Link></div>
-      {photos.isLoading ? <Loading/> : items.length ? <div className="home-photos">{items.slice(0,6).map((photo)=><Link to="/library" className="home-photo" key={photo.id} aria-label={`View ${photo.filename} in library`}><img src={photo.thumbUrl} alt={photo.filename} loading="lazy"/><span>{photo.filename}</span></Link>)}</div> : <div className="home-empty"><Images size={24}/><div><h3>Your story starts here</h3><p>Add a photo folder in settings, then scan your library to see your photographs.</p></div><Link to="/settings">Add a folder <ArrowUpRight size={15}/></Link></div>}
+      {photos.isLoading ? <Loading/> : items.length ? <div className="home-photos">{items.slice(0,6).map((photo)=><Link to="/library" className="home-photo" key={photo.id} aria-label={`View ${photo.filename} in library`}><img src={mediaUrl(photo.thumbUrl)} alt={photo.filename} loading="lazy"/><span>{photo.filename}</span></Link>)}</div> : <div className="home-empty"><Images size={24}/><div><h3>Your story starts here</h3><p>Add a photo folder in settings, then scan your library to see your photographs.</p></div><Link to="/settings">Add a folder <ArrowUpRight size={15}/></Link></div>}
       <div className="section-heading moments-heading"><div><p className="eyebrow">THE STORIES YOU KEEP</p><h2>Your moments<span className="heading-dot">.</span></h2></div><Link to="/moments">View moments <ArrowUpRight size={15}/></Link></div>
-      {moments.data?.length ? <div className="home-moments">{moments.data.slice(0,3).map(moment=>{const cover=items.find(p=>moment.photoIds.includes(p.id));return <Link className="home-moment" to="/moments" key={moment.id}>{cover && <img src={cover.thumbUrl} alt="" loading="lazy"/>}<div><span>{moment.startedAt ? new Date(moment.startedAt).toLocaleDateString(undefined,{month:'long',year:'numeric'}) : 'A moment in time'}</span><h3>{moment.name}</h3><p>{moment.photoIds.length} photographs</p></div></Link>})}</div> : <p className="quiet-copy">Your moments will appear here after you scan your library.</p>}
+      {moments.data?.length ? <div className="home-moments">{moments.data.slice(0,3).map(moment=>{const cover=items.find(p=>moment.photoIds.includes(p.id));return <Link className="home-moment" to="/moments" key={moment.id}>{cover && <img src={mediaUrl(cover.thumbUrl)} alt="" loading="lazy"/>}<div><span>{moment.startedAt ? new Date(moment.startedAt).toLocaleDateString(undefined,{month:'long',year:'numeric'}) : 'A moment in time'}</span><h3>{moment.name}</h3><p>{moment.photoIds.length} photographs</p></div></Link>})}</div> : <p className="quiet-copy">Your moments will appear here after you scan your library.</p>}
     </>}
   </section>
 }
@@ -113,7 +113,7 @@ function Library() {
       </div>
       {photos.isLoading ? <Loading label="Loading library"/> : photos.isError ? <ErrorState error={photos.error as Error}/> :
         photos.data?.length ? <div className="photo-grid">{photos.data.map((p:any)=><button className="photo" key={p.id} onClick={()=>setSelected(p)} aria-label={`Open ${p.filename}`}>
-          <img src={p.thumbUrl} alt={p.filename} loading="lazy"/><span className={`badge ${p.category.toLowerCase()}`}>{p.category}</span>
+          <img src={mediaUrl(p.thumbUrl)} alt={p.filename} loading="lazy"/><span className={`badge ${p.category.toLowerCase()}`}>{p.category}</span>
           {p.important && <span className="important" title="Important">Important</span>}
         </button>)}</div> : <div className="empty"><Image/><h2>No photos yet</h2><p>Approve a folder and run a scan.</p></div>}
       {selected && <Detail photo={selected} close={()=>setSelected(null)}/>}
@@ -127,7 +127,7 @@ function Detail({photo,close}:{photo:any,close:()=>void}) {
   const patch = useMutation({mutationFn:(body:any)=>api(`/api/v1/photos/${photo.id}`,{method:'PATCH',body:JSON.stringify(body)}),onSuccess:()=>qc.invalidateQueries({queryKey:['photos']})})
   return <aside className="drawer" aria-label="Photo details">
     <div className="drawer-head"><h2>{photo.filename}</h2><button className="icon-button" onClick={close} aria-label="Close"><X size={18}/></button></div>
-    <img className="drawer-image" src={`/api/v1/photos/${photo.id}/image`} alt={photo.filename}/>
+    <img className="drawer-image" src={mediaUrl(`/api/v1/photos/${photo.id}/image`)} alt={photo.filename}/>
     {detail.isLoading ? <Loading/> : detail.data && <div className="score-list">
       {Object.entries(detail.data.scores).map(([key,value])=> <div key={key}><span>{key}</span><strong>{Math.round(Number(value))}</strong></div>)}
     </div>}
@@ -148,7 +148,7 @@ function Duplicates() {
     {!groups.data?.length?<div className="empty"><Sparkles/><h2>No duplicate groups</h2><p>Run a scan to compare exact and near duplicates.</p></div>:
     <div className="compare-list">{groups.data.map((g:any)=><article className="compare" key={g.id}>
       {g.photos.map((p:any)=><div className={g.pickedId===p.id?'picked photo-compare':'photo-compare'} key={p.id}>
-        <img src={p.thumbUrl} alt={p.filename}/><button onClick={()=>pick.mutate({id:g.id,photoId:p.id})}>Keep {p.filename}</button>
+        <img src={mediaUrl(p.thumbUrl)} alt={p.filename}/><button onClick={()=>pick.mutate({id:g.id,photoId:p.id})}>Keep {p.filename}</button>
       </div>)}
     </article>)}</div>}
   </section>
@@ -172,7 +172,7 @@ function SearchPage(){
     <form className="search-form" onSubmit={e=>{e.preventDefault();setSubmitted(query)}}><Search/><input value={query} onChange={e=>setQuery(e.target.value)} placeholder="Search by filename"/><button className="primary">Search</button></form>
     {!submitted?<div className="empty"><Search/><h2>Search the library</h2></div>:result.isLoading?<Loading/>:result.isError?<ErrorState error={result.error as Error}/>:
     result.data?.noGoodMatch?<div className="empty"><AlertTriangle/><h2>No good match</h2><p>Try another filename or date range.</p></div>:
-    <div className="photo-grid">{result.data.matches.map((p:any)=><div className="photo" key={p.id}><img src={p.thumbUrl} alt={p.filename}/><span className="badge">{p.strength}</span></div>)}</div>}
+    <div className="photo-grid">{result.data.matches.map((p:any)=><div className="photo" key={p.id}><img src={mediaUrl(p.thumbUrl)} alt={p.filename}/><span className="badge">{p.strength}</span></div>)}</div>}
   </section>
 }
 
@@ -181,7 +181,7 @@ function Reclaim(){
   if(result.isLoading)return <Loading/>;if(result.isError)return <ErrorState error={result.error as Error}/>
   return <section><header className="page-header"><div><p className="eyebrow">Disk review</p><h1>Reclaim</h1></div></header>
     {!result.data?.length?<div className="empty"><Archive/><h2>Nothing to reclaim</h2><p>Duplicates, large files and low-quality photos will appear here.</p></div>:
-    <div className="reclaim-list">{result.data.map((item:any)=><article key={item.id}><img src={item.thumbUrl} alt={item.filename}/><div><h2>{item.filename}</h2><p>{item.reason} · {(item.size/1048576).toFixed(1)} MB</p></div></article>)}</div>}
+    <div className="reclaim-list">{result.data.map((item:any)=><article key={item.id}><img src={mediaUrl(item.thumbUrl)} alt={item.filename}/><div><h2>{item.filename}</h2><p>{item.reason} · {(item.size/1048576).toFixed(1)} MB</p></div></article>)}</div>}
   </section>
 }
 

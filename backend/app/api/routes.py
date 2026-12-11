@@ -1,6 +1,7 @@
 from __future__ import annotations
 import hashlib
 import json
+import os
 import threading
 from io import BytesIO
 from pathlib import Path
@@ -15,8 +16,8 @@ from PIL import Image, ImageOps
 import pillow_heif
 
 from ..core.security import TOKEN
-from ..core.paths import approved_roots, safe_folder
-from ..db.database import get_db
+from ..core.paths import approved_roots, is_system_folder, safe_folder
+from ..db.database import DATA_DIR, get_db
 from ..db.models import Folder, Photo, ScanJob, Setting, Operation, OperationItem, Group, GroupMember, Event, Override
 
 router = APIRouter(prefix="/api/v1")
@@ -35,9 +36,14 @@ class SearchRequest(BaseModel):
     to_date: str | None = None
 
 @router.get("/bootstrap")
-def bootstrap(response: Response):
-    response.set_cookie("lumos_token", TOKEN, httponly=True, samesite="strict")
-    return {"ok": True}
+def bootstrap(request: Request, response: Response):
+    is_https = request.url.scheme == "https" or request.headers.get("x-forwarded-proto") == "https"
+    cross_site = os.environ.get("LUMOS_CROSS_SITE", "").lower() in {"1", "true", "yes"} or bool(os.environ.get("RENDER"))
+    if cross_site and is_https:
+        response.set_cookie("lumos_token", TOKEN, httponly=True, samesite="none", secure=True)
+    else:
+        response.set_cookie("lumos_token", TOKEN, httponly=True, samesite="strict")
+    return {"ok": True, "token": TOKEN}
 
 @router.get("/fs/browse")
 def browse(path: str = "", db: Session = Depends(get_db)):
@@ -60,8 +66,7 @@ def add_folder(body: FolderCreate, db: Session = Depends(get_db)):
         resolved = safe_folder(body.path, db) if db.query(Folder).count() else Path(body.path).resolve(strict=True)
     except (FileNotFoundError, ValueError) as exc:
         return __import__("fastapi").responses.JSONResponse(status_code=400, content={"code": "invalid_folder", "message": str(exc)})
-    from ..core.paths import SYSTEM_ROOTS
-    if resolved in SYSTEM_ROOTS or any(root in resolved.parents for root in SYSTEM_ROOTS):
+    if is_system_folder(resolved):
         return __import__("fastapi").responses.JSONResponse(status_code=400, content={"code": "system_folder", "message": "System directories cannot be approved"})
     if db.query(Folder).filter(Folder.path == str(resolved)).first():
         return __import__("fastapi").responses.JSONResponse(status_code=409, content={"code": "duplicate_folder", "message": "Folder is already approved"})
@@ -82,7 +87,8 @@ def _open_image(path: Path):
         return ImageOps.exif_transpose(image).convert("RGB")
 
 def _scan_worker(job_id: int):
-    db = __import__("backend.app.db.database", fromlist=["SessionLocal"]).SessionLocal()
+    from ..db.database import SessionLocal
+    db = SessionLocal()
     job = db.query(ScanJob).filter(ScanJob.id == job_id).first()
     if not job:
         return
@@ -95,7 +101,7 @@ def _scan_worker(job_id: int):
                     files.append(path)
         job.stage = "discovery"; job.total = len(files); db.commit()
         skipped = json.loads(job.skipped_json)
-        thumb_dir = Path(__file__).resolve().parents[3] / "lumos-data" / "thumbs"
+        thumb_dir = DATA_DIR / "thumbs"
         thumb_dir.mkdir(parents=True, exist_ok=True)
         for path in files:
             while job.state == "paused":

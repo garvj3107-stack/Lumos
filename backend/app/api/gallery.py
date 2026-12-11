@@ -14,11 +14,11 @@ from PIL import Image, ImageOps, UnidentifiedImageError
 from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 
-from ..db.database import get_db
+from ..db.database import DATA_DIR, get_db
 from ..db.models import Collection, CollectionPhoto, GalleryState, Photo
 
 router = APIRouter(prefix="/api/v1/gallery")
-DATA = Path(__file__).resolve().parents[3] / "lumos-data"
+DATA = DATA_DIR
 MAX_UPLOAD = 50 * 1024 * 1024
 
 class StateUpdate(BaseModel):
